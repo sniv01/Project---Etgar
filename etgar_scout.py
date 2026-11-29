@@ -1,54 +1,79 @@
 #!/usr/bin/env python3
 """
-etgar_scout.py — Project Etgar (V36.0.2) Background Research Scout
+etgar_scout.py — Project Etgar (V36.0.3) Background Research Scout
 Athena × Grace Architecture · 100% Python 3 Standard Library (Zero External Dependencies)
 
 Constitutional Principles:
   NULLIUS IN VERBA · NULLIUS IN OBLIVIONE · NULLIUS IN CONFIRMATIONEM
 
-V36.0.2 Hardening (Closing ALL 12 Items of Athena's V36.0.1 Acceptance Audit):
-  1. DNS Record Cap Enforcement: rejects any hostname returning > max_dns_records instead of slicing.
-  2. Centralized CollectionBudget Enforcement: strictly enforces cumulative `max_sources_per_run`,
-     cumulative `max_items_per_source`, cumulative `max_total_candidates`, and hard `total_run_timeout_sec`
-     (checked before AND after rate-limit sleeps, clamping per-request socket timeout to remaining deadline).
-  3. Single Source of Truth for Per-Track Selection Quota: `tracks.<track>.max_items` ONLY
-     (rejects conflicting legacy `network_policy.max_selected_per_track` on config validation).
-  4. Three-Valued Retraction Status (`RETRACTED` | `NOT_RETRACTED` | `UNKNOWN`) across ALL sources:
-     - Europe PMC parser checks explicit retraction fields (`is_retracted`, `isRetracted`, `retracted`,
-       `pubTypeList.pubType`) AND supports Europe PMC status verification by PMID/DOI; unverified or failed
-       checks ALWAYS yield `UNKNOWN` (never silently `False` / `NOT_RETRACTED`).
-     - OpenAlex distinguishes explicit `True` -> `RETRACTED`, `False` -> `NOT_RETRACTED`, missing -> `UNKNOWN`.
-     - RSS feeds ALWAYS yield `UNKNOWN` (RSS does not provide authoritative retraction status).
-  5. Strict Diagnostic Verification (`verify_briefing_bytes`): distinguishes `UTF8_BOM_DETECTED`,
-     `INVALID_UTF8_ENCODING`, `JSON_SYNTAX_ERROR`, `SCHEMA_VALIDATION_ERROR`, `PAYLOAD_SHA256_MISMATCH`,
-     `SIDECAR_FORMAT_ERROR`, and `SIDECAR_FILE_SHA256_MISMATCH`.
-  6. Full Version Alignment (`36.0.2`) across script, config, and User-Agent.
+V36.0.3 Integration (Athena Peer-Reviewed Concurrency, Atomicity & Deadline Contracts):
+  1. `CrashSafeLock` (Kernel-Enforced Persistent Lock):
+     - Lock file is NEVER unlinked (constant inode; eliminates stale-recovery unlink race & 0-byte race).
+     - POSIX: `fcntl.flock(fd, LOCK_EX | LOCK_NB)` + single centralized `os.register_at_fork`
+       via `weakref.WeakSet` (dynamic FD lookup, state cleared before `os.close(fd)` in child).
+     - Windows: `msvcrt.locking(fd, LK_NBLCK, 1)` on byte 0 with explicit contention vs OS error
+       discrimination (`_is_windows_lock_contention`), write-all metadata loop (`_write_all`),
+       and best-effort metadata diagnostics from byte 1.
+  2. `atomic_write_bytes` (Fail-Closed Atomic Publish):
+     - Unique `O_CREAT | O_EXCL` temp file + `_write_all` + `os.fsync`.
+     - `overwrite=False`: atomic `os.link(tmp, target)`; Windows-only `os.rename` fallback strictly
+       for `winerror in (1, 50)`; POSIX unsupported hard links fail closed (`AtomicPublishUnsupportedError`).
+     - Separates durable publish success from non-fatal temp-cleanup warnings; orphan temp cleanup
+       (`cleanup_orphan_temps`) runs strictly under active `CrashSafeLock`.
+  3. `DeadlineSocket` & `Cumulative Network I/O Deadline`:
+     - Non-blocking TCP connect + TLS handshake + HTTP request/headers/body (`read1`, Content-Length &
+       chunked, draining `ssl.pending()`) + multi-hop redirects under ONE monotonic deadline, checked
+       BOTH before and after every network I/O call (including EOF) with zero FD leaks and zero
+       mutation of caller `SSLContext`.
+     - Explicit Exclusion: does NOT bound synchronous OS DNS resolution (`socket.getaddrinfo`), which
+       is checked immediately upon return before TCP connect.
+     - Hard post-fetch deadline cutoff in `collect_live_candidates()` before `budget.commit_items()`.
+  4. Explicit Retraction Population Breakdown:
+     - `presented_retraction_status_breakdown` (`items + retracted_sources`),
+       `candidates_retraction_status_breakdown` (all raw candidates before dedup/filtering),
+       and backward-compatible `retraction_status_breakdown` with explicit scope annotation.
+  5. Full Version Alignment (`36.0.3`) across script, config, and User-Agent.
 """
 
 from __future__ import annotations
 
 import argparse
-import ctypes
 import datetime
+import errno
 import hashlib
 import html
 import http.client
+import io
 import ipaddress
 import json
 import math
 import os
 import random
 import re
+import secrets
+import selectors
 import socket
 import ssl
 import sys
 import time
 import urllib.parse
+import weakref
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-SCRIPT_VERSION = "36.0.2"
+if os.name == "nt":
+    import msvcrt
+else:
+    msvcrt = None  # type: ignore[assignment]
+    import fcntl
+
+
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
+SCRIPT_VERSION = "36.0.3"
 EXTRACTOR_VERSION = "etgar_text_extractor_v1.2"
 BRIEFING_SCHEMA = "etgar_briefing_v1"
 BRIEFING_SCHEMA_VERSION = 1
@@ -86,6 +111,18 @@ class LockConflictError(Exception):
 
 class ConfigValidationError(Exception):
     """Raised when etgar_config.json contains conflicting or invalid policy settings."""
+
+
+class DeadlineExceededError(ResourceLimitError, TimeoutError):
+    """Raised when the Cumulative Network I/O Deadline is exceeded."""
+
+
+class LockRequiredError(Exception):
+    """Raised when an operation requiring an active CrashSafeLock is called without one."""
+
+
+class AtomicPublishUnsupportedError(OSError):
+    """Raised (fail-closed) when atomic non-overwriting publish cannot be guaranteed."""
 
 
 # ==============================================================================
@@ -328,7 +365,7 @@ def validate_config(config: Dict[str, Any]) -> None:
     # Single source of truth for per-track limits: tracks.<track>.max_items ONLY!
     if "max_selected_per_track" in policy:
         raise ConfigValidationError(
-            "Conflicting policy key 'network_policy.max_selected_per_track' is forbidden in V36.0.2. "
+            "Conflicting policy key 'network_policy.max_selected_per_track' is forbidden in V36.0.2+. "
             "Define per-track quotas exclusively in 'tracks.<track>.max_items'."
         )
 
@@ -382,7 +419,10 @@ def validate_url_policy(
 ) -> Tuple[urllib.parse.ParseResult, str, int, List[str]]:
     """
     Validates scheme, credentials, allowlist, port, and ALL resolved A/AAAA DNS IPs.
-    V36.0.2: REJECTS if len(ips) > max_dns_records (NEVER slices away unchecked records!).
+    V36.0.2+: REJECTS if len(ips) > max_dns_records (NEVER slices away unchecked records!).
+    Timeout Scope Exclusion: `socket.getaddrinfo()` is a synchronous OS resolver call and is NOT
+    bounded by the non-blocking Cumulative Network I/O Deadline; callers re-check the deadline
+    immediately upon return before opening TCP connections.
     """
     if not isinstance(url, str) or not url.strip():
         raise SecurityBlockError("Empty URL.")
@@ -452,18 +492,264 @@ def validate_url_policy(
     return parsed, host, port, ips
 
 
-class PinnedHTTPSConnection(http.client.HTTPSConnection):
+class _DeadlineRawIO(io.RawIOBase):
+    """RawIOBase adapter over DeadlineSocket with ref-count release on close()."""
+
+    def __init__(self, dsock: "DeadlineSocket"):
+        super().__init__()
+        self._dsock = dsock
+        self._released = False
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, b: bytearray) -> int:
+        if self.closed:
+            raise ValueError("I/O operation on closed file.")
+        return self._dsock.recv_into(b)
+
+    def close(self) -> None:
+        if not self._released:
+            self._released = True
+            self._dsock._decref_io()
+        super().close()
+
+
+class DeadlineSocket:
     """
-    DNS-rebinding resistant HTTPSConnection (no proxy support, no connection pooling):
-      - Connects TCP directly to `pinned_ip`.
-      - Strictly enforces `verify_mode = CERT_REQUIRED` and `check_hostname = True`.
-      - Performs TLS SNI + certificate verification against `_orig_hostname`, NEVER against `pinned_ip`.
+    Non-blocking socket/SSLSocket wrapper enforcing a single Cumulative Network I/O Deadline
+    (distinct from per-read socket inactivity timeouts).
+    Exclusion: does NOT bound synchronous OS DNS resolution (`socket.getaddrinfo`).
     """
 
-    def __init__(self, hostname: str, pinned_ip: str, port: int, timeout: float, context: ssl.SSLContext):
-        context.check_hostname = True
-        context.verify_mode = ssl.CERT_REQUIRED
-        super().__init__(hostname, port=port, timeout=timeout, context=context)
+    def __init__(
+        self,
+        sock: socket.socket,
+        deadline: float,
+        clock_fn: Callable[[], float] = time.monotonic,
+    ):
+        self._sock = sock
+        self._sock.setblocking(False)
+        self._deadline = float(deadline)
+        self._clock = clock_fn
+        self._io_refs = 0
+        self._closed = False
+        self._real_closed = False
+
+    def remaining(self) -> float:
+        return self._deadline - self._clock()
+
+    def _check_deadline(self) -> float:
+        rem = self.remaining()
+        if rem <= 0.0:
+            self.force_close()
+            raise DeadlineExceededError("CUMULATIVE_NETWORK_IO_DEADLINE_EXCEEDED")
+        return rem
+
+    def _wait_event(self, event_mask: int) -> None:
+        rem = self._check_deadline()
+        sel = selectors.DefaultSelector()
+        try:
+            sel.register(self._sock, event_mask)
+            events = sel.select(timeout=rem)
+        finally:
+            sel.close()
+        if not events or self.remaining() <= 0.0:
+            self.force_close()
+            raise DeadlineExceededError("CUMULATIVE_NETWORK_IO_DEADLINE_EXCEEDED")
+
+    def do_handshake(self) -> None:
+        """Non-blocking TLS handshake strictly bounded by the cumulative deadline (checked before & after)."""
+        while True:
+            self._check_deadline()
+            try:
+                self._sock.do_handshake()
+                self._check_deadline()
+                return
+            except ssl.SSLWantReadError:
+                self._wait_event(selectors.EVENT_READ)
+            except ssl.SSLWantWriteError:
+                self._wait_event(selectors.EVENT_WRITE)
+            except BlockingIOError:
+                self._wait_event(selectors.EVENT_READ)
+
+    def recv_into(self, buffer, nbytes: Optional[int] = None, flags: int = 0) -> int:
+        if nbytes is None:
+            nbytes = len(buffer)
+        while True:
+            self._check_deadline()
+            try:
+                if isinstance(self._sock, ssl.SSLSocket):
+                    n = self._sock.recv_into(buffer, nbytes)
+                else:
+                    n = self._sock.recv_into(buffer, nbytes, flags)
+                self._check_deadline()
+                return n
+            except ssl.SSLWantReadError:
+                self._wait_event(selectors.EVENT_READ)
+            except ssl.SSLWantWriteError:
+                self._wait_event(selectors.EVENT_WRITE)
+            except BlockingIOError:
+                self._wait_event(selectors.EVENT_READ)
+
+    def recv(self, bufsize: int, flags: int = 0) -> bytes:
+        buf = bytearray(bufsize)
+        n = self.recv_into(buf, bufsize, flags)
+        return bytes(buf[:n])
+
+    def send(self, data, flags: int = 0) -> int:
+        while True:
+            self._check_deadline()
+            try:
+                if isinstance(self._sock, ssl.SSLSocket):
+                    sent = self._sock.send(data)
+                else:
+                    sent = self._sock.send(data, flags)
+                self._check_deadline()
+                return sent
+            except ssl.SSLWantWriteError:
+                self._wait_event(selectors.EVENT_WRITE)
+            except ssl.SSLWantReadError:
+                self._wait_event(selectors.EVENT_READ)
+            except BlockingIOError:
+                self._wait_event(selectors.EVENT_WRITE)
+
+    def sendall(self, data, flags: int = 0) -> None:
+        mv = memoryview(data)
+        if mv.ndim > 1 or mv.format != "B":
+            mv = mv.cast("B")
+        total = len(mv)
+        offset = 0
+        while offset < total:
+            sent = self.send(mv[offset:], flags)
+            if sent == 0:
+                raise ConnectionResetError("Socket connection broken during sendall.")
+            offset += sent
+        self._check_deadline()
+
+    def pending(self) -> int:
+        if isinstance(self._sock, ssl.SSLSocket):
+            return self._sock.pending()
+        return 0
+
+    def makefile(self, mode: str = "rb", buffering: Optional[int] = None, *args: Any, **kwargs: Any):
+        if mode not in ("r", "rb"):
+            raise ValueError(f"DeadlineSocket.makefile only supports read-binary mode, got {mode!r}")
+        self._io_refs += 1
+        raw = _DeadlineRawIO(self)
+        if buffering == 0:
+            return raw
+        buf_size = io.DEFAULT_BUFFER_SIZE if (buffering is None or buffering < 0) else buffering
+        return io.BufferedReader(raw, buffer_size=buf_size)
+
+    def settimeout(self, value: Optional[float]) -> None:
+        pass
+
+    def gettimeout(self) -> float:
+        return max(0.0, self.remaining())
+
+    def fileno(self) -> int:
+        return self._sock.fileno()
+
+    def _decref_io(self) -> None:
+        if self._io_refs > 0:
+            self._io_refs -= 1
+        if self._closed and self._io_refs <= 0:
+            self._real_close()
+
+    def _real_close(self) -> None:
+        if not self._real_closed:
+            self._real_closed = True
+            try:
+                self._sock.close()
+            except OSError:
+                pass
+
+    def close(self) -> None:
+        self._closed = True
+        if self._io_refs <= 0:
+            self._real_close()
+
+    def force_close(self) -> None:
+        self._closed = True
+        self._real_close()
+
+
+def connect_tcp_with_deadline(
+    ip: str,
+    port: int,
+    deadline: float,
+    clock_fn: Callable[[], float] = time.monotonic,
+) -> socket.socket:
+    """Non-blocking TCP connect bounded by the Cumulative Network I/O Deadline (checked before & after)."""
+    rem = deadline - clock_fn()
+    if rem <= 0.0:
+        raise DeadlineExceededError("CUMULATIVE_NETWORK_IO_DEADLINE_EXCEEDED")
+
+    af = socket.AF_INET6 if ":" in ip else socket.AF_INET
+    raw_sock = socket.socket(af, socket.SOCK_STREAM)
+    raw_sock.setblocking(False)
+    try:
+        err = raw_sock.connect_ex((ip, port))
+        if err not in (0, errno.EINPROGRESS, errno.EWOULDBLOCK, errno.EALREADY, 10035):
+            raise OSError(err, os.strerror(err) if hasattr(os, "strerror") else str(err))
+        if err != 0:
+            rem = deadline - clock_fn()
+            if rem <= 0.0:
+                raise DeadlineExceededError("CUMULATIVE_NETWORK_IO_DEADLINE_EXCEEDED")
+            sel = selectors.DefaultSelector()
+            try:
+                sel.register(raw_sock, selectors.EVENT_WRITE)
+                events = sel.select(timeout=rem)
+            finally:
+                sel.close()
+            if not events or (deadline - clock_fn()) <= 0.0:
+                raise DeadlineExceededError("CUMULATIVE_NETWORK_IO_DEADLINE_EXCEEDED")
+            so_err = raw_sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+            if so_err != 0:
+                raise OSError(so_err, f"TCP connect failed with SO_ERROR={so_err}")
+        if (deadline - clock_fn()) <= 0.0:
+            raise DeadlineExceededError("CUMULATIVE_NETWORK_IO_DEADLINE_EXCEEDED")
+        return raw_sock
+    except Exception:
+        raw_sock.close()
+        raise
+
+
+class PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """
+    DNS-rebinding resistant HTTPSConnection enforcing a single Cumulative Network I/O Deadline:
+      - Connects TCP directly to `pinned_ip` via non-blocking `connect_tcp_with_deadline`.
+      - Performs TLS SNI + certificate verification against `_orig_hostname`, NEVER `pinned_ip`.
+      - NEVER mutates a caller-provided `ssl.SSLContext`; strictly validates `CERT_REQUIRED` & `check_hostname`.
+      - Guarantees complete socket/SSLSocket cleanup on EVERY failure path (zero FD leaks).
+      - Permanently disables HTTP proxy tunneling (`set_tunnel`).
+    """
+
+    def __init__(
+        self,
+        hostname: str,
+        pinned_ip: str,
+        port: int,
+        timeout: float,
+        context: Optional[ssl.SSLContext] = None,
+        deadline: Optional[float] = None,
+        clock_fn: Callable[[], float] = time.monotonic,
+    ):
+        if context is None:
+            ctx = ssl.create_default_context()
+        else:
+            if context.verify_mode != ssl.CERT_REQUIRED or not context.check_hostname:
+                raise ValueError(
+                    "PinnedHTTPSConnection requires an SSLContext with "
+                    "verify_mode=ssl.CERT_REQUIRED and check_hostname=True (caller context is never mutated)."
+                )
+            ctx = context
+
+        self._clock = clock_fn
+        self._deadline = float(deadline) if deadline is not None else (clock_fn() + float(timeout))
+        rem = max(0.001, self._deadline - clock_fn())
+        super().__init__(hostname, port=port, timeout=rem, context=ctx)
         self._pinned_ip = pinned_ip
         self._orig_hostname = hostname
 
@@ -471,14 +757,32 @@ class PinnedHTTPSConnection(http.client.HTTPSConnection):
         raise SecurityBlockError("HTTP proxy tunneling is permanently disabled in PinnedHTTPSConnection.")
 
     def connect(self) -> None:
-        af = socket.AF_INET6 if ":" in self._pinned_ip else socket.AF_INET
-        raw_sock = socket.socket(af, socket.SOCK_STREAM)
-        raw_sock.settimeout(self.timeout)
+        raw_sock: Optional[socket.socket] = None
+        ssl_sock: Optional[ssl.SSLSocket] = None
+        dsock: Optional[DeadlineSocket] = None
         try:
-            raw_sock.connect((self._pinned_ip, self.port))
-            self.sock = self._context.wrap_socket(raw_sock, server_hostname=self._orig_hostname)
+            raw_sock = connect_tcp_with_deadline(self._pinned_ip, self.port, self._deadline, self._clock)
+            ssl_sock = self._context.wrap_socket(
+                raw_sock,
+                server_hostname=self._orig_hostname,
+                do_handshake_on_connect=False,
+            )
+            dsock = DeadlineSocket(ssl_sock, self._deadline, clock_fn=self._clock)
+            dsock.do_handshake()
+            self.sock = dsock
         except Exception:
-            raw_sock.close()
+            if dsock is not None:
+                dsock.force_close()
+            elif ssl_sock is not None:
+                try:
+                    ssl_sock.close()
+                except OSError:
+                    pass
+            elif raw_sock is not None:
+                try:
+                    raw_sock.close()
+                except OSError:
+                    pass
             raise
 
 
@@ -489,13 +793,29 @@ def safe_fetch_bytes(
     dns_resolver: Optional[Callable[[str, int], List[str]]] = None,
     transport_override: Optional[Callable[[str, str, int, Dict[str, str]], Tuple[int, Dict[str, str], bytes]]] = None,
     timeout_override: Optional[float] = None,
+    clock_fn: Callable[[], float] = time.monotonic,
+    ssl_context: Optional[ssl.SSLContext] = None,
 ) -> Tuple[str, int, bytes]:
+    """
+    Fetches bytes over single-use IP-pinned HTTPS connections under ONE monotonic
+    Cumulative Network I/O Deadline spanning TCP connect, TLS handshake, HTTP request/headers,
+    response body (`read1(16384)` including EOF), and multi-hop redirects.
+
+    Timeout Scope Exclusion: synchronous OS DNS resolution (`socket.getaddrinfo`) inside
+    `validate_url_policy` cannot be interrupted mid-call in Python stdlib; deadline is
+    re-checked immediately upon DNS return before TCP connect.
+    """
     max_redirects = int(policy.get("max_redirects", 3))
     max_bytes = int(policy.get("max_response_bytes", 2_097_152))
     timeout_sec = float(timeout_override if timeout_override is not None else policy.get("request_timeout_sec", 12))
     if timeout_sec <= 0:
-        raise ResourceLimitError("Request timeout budget exhausted (<= 0s remaining).")
+        raise DeadlineExceededError("Request timeout budget exhausted (<= 0s remaining).")
+    deadline = clock_fn() + timeout_sec
     ua = str(policy.get("user_agent", f"EtgarScout/{SCRIPT_VERSION}"))
+
+    def _assert_within_deadline() -> None:
+        if deadline - clock_fn() <= 0.0:
+            raise DeadlineExceededError("CUMULATIVE_NETWORK_IO_DEADLINE_EXCEEDED")
 
     current_url = url
     visited_urls = set()
@@ -505,9 +825,13 @@ def safe_fetch_bytes(
             raise ResourceLimitError(f"Redirect loop detected at: {current_url}")
         visited_urls.add(current_url)
 
+        _assert_within_deadline()
+
         parsed, host, port, ips = validate_url_policy(
             current_url, allowlisted_domains, policy, dns_resolver=dns_resolver
         )
+        _assert_within_deadline()
+
         pinned_ip = ips[0]
         path = parsed.path or "/"
         if parsed.query:
@@ -523,20 +847,34 @@ def safe_fetch_bytes(
 
         if transport_override is not None:
             status, resp_headers, body = transport_override(current_url, pinned_ip, port, req_headers)
+            _assert_within_deadline()
             if len(body) > max_bytes:
                 raise ResourceLimitError(f"Response exceeded max_response_bytes ({max_bytes}).")
         else:
-            ctx = ssl.create_default_context()
-            conn = PinnedHTTPSConnection(host, pinned_ip, port, timeout=timeout_sec, context=ctx)
+            ctx = ssl_context if ssl_context is not None else ssl.create_default_context()
+            conn = PinnedHTTPSConnection(
+                host,
+                pinned_ip,
+                port,
+                timeout=max(0.001, deadline - clock_fn()),
+                context=ctx,
+                deadline=deadline,
+                clock_fn=clock_fn,
+            )
+            resp: Optional[http.client.HTTPResponse] = None
             try:
                 conn.request("GET", path, headers=req_headers)
+                _assert_within_deadline()
                 resp = conn.getresponse()
+                _assert_within_deadline()
                 status = resp.status
                 resp_headers = {k.lower(): v for k, v in resp.getheaders()}
                 chunks: List[bytes] = []
                 total = 0
                 while True:
-                    chunk = resp.read(16384)
+                    _assert_within_deadline()
+                    chunk = resp.read1(16384)
+                    _assert_within_deadline()
                     if not chunk:
                         break
                     total += len(chunk)
@@ -544,7 +882,13 @@ def safe_fetch_bytes(
                         raise ResourceLimitError(f"Response exceeded max_response_bytes ({max_bytes}).")
                     chunks.append(chunk)
                 body = b"".join(chunks)
+                _assert_within_deadline()
             finally:
+                if resp is not None:
+                    try:
+                        resp.close()
+                    except OSError:
+                        pass
                 conn.close()
 
         if status in (301, 302, 303, 307, 308):
@@ -569,91 +913,270 @@ def safe_fetch_bytes(
 
 
 # ==============================================================================
-# 4. CRASH-SAFE LOCKFILE & ATOMIC OUTPUT WRITER
+# 4. KERNEL-ENFORCED CrashSafeLock & FAIL-CLOSED ATOMIC OUTPUT WRITER
 # ==============================================================================
 
-def _is_pid_alive(pid: int) -> bool:
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    if os.name == "nt":
-        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-        handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-        if handle:
-            ctypes.windll.kernel32.CloseHandle(handle)
-            return True
-        return ctypes.windll.kernel32.GetLastError() == 5
+ORPHAN_TEMP_PATTERN = re.compile(r"^\..+\.tmp\.\d+\.[0-9a-f]{16}$")
+WINDOWS_HARDLINK_UNSUPPORTED_WINERRORS = (1, 50)
+WINDOWS_LOCK_CONTENTION_WINERRORS = (32, 33)
+WINDOWS_LOCK_CONTENTION_ERRNOS = tuple(
+    e
+    for e in (
+        getattr(errno, "EACCES", 13),
+        getattr(errno, "EDEADLOCK", 36),
+        getattr(errno, "EDEADLK", 35),
+        getattr(errno, "EAGAIN", 11),
+    )
+    if e is not None
+)
+POSIX_HARDLINK_UNSUPPORTED_ERRNOS = (
+    errno.EOPNOTSUPP,
+    errno.EXDEV,
+    errno.EMLINK,
+    getattr(errno, "ENOTSUP", errno.EOPNOTSUPP),
+)
+
+_ACTIVE_LOCKS: "weakref.WeakSet[CrashSafeLock]" = weakref.WeakSet()
+_FORK_HOOK_REGISTERED: bool = False
+_FORK_HOOK_REG_COUNT: int = 0
+
+
+def _on_fork_child() -> None:
+    """
+    Runs in child process immediately after os.fork() on POSIX.
+    Inspects each live CrashSafeLock dynamically, clears object state FIRST,
+    and closes the inherited FD via os.close() ONLY (never LOCK_UN, never writing).
+    """
+    for lock in list(_ACTIVE_LOCKS):
+        fd = lock._fd
+        lock._fd = None
+        lock._acquired = False
+        lock._owner_pid = None
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+
+def _ensure_fork_hook_registered() -> None:
+    global _FORK_HOOK_REGISTERED, _FORK_HOOK_REG_COUNT
+    if not _is_windows() and not _FORK_HOOK_REGISTERED and hasattr(os, "register_at_fork"):
+        os.register_at_fork(after_in_child=_on_fork_child)
+        _FORK_HOOK_REGISTERED = True
+        _FORK_HOOK_REG_COUNT += 1
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    """Writes all bytes to `fd`, looping over partial writes and raising on 0-byte short writes."""
+    mv = memoryview(data)
+    written = 0
+    total = len(mv)
+    while written < total:
+        n = os.write(fd, mv[written:])
+        if n <= 0:
+            raise OSError("Short write (0 bytes) while writing file descriptor.")
+        written += n
+
+
+def _is_windows_lock_contention(exc: OSError) -> bool:
+    """Distinguishes Windows `msvcrt.locking(..., LK_NBLCK, 1)` lock contention from real OS errors."""
+    winerr = getattr(exc, "winerror", None)
+    if winerr is not None:
+        return winerr in WINDOWS_LOCK_CONTENTION_WINERRORS
+    return exc.errno in WINDOWS_LOCK_CONTENTION_ERRNOS
+
+
+def _read_metadata_best_effort(fd: int) -> Tuple[Optional[Dict[str, Any]], bool]:
+    """Reads JSON metadata starting at offset 1 (best-effort diagnostics; never raises)."""
     try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
+        st_size = os.fstat(fd).st_size
+        if st_size <= 1:
+            return None, False
+        os.lseek(fd, 1, os.SEEK_SET)
+        chunks: List[bytes] = []
+        total = 0
+        while total < 65536:
+            b = os.read(fd, 4096)
+            if not b:
+                break
+            chunks.append(b)
+            total += len(b)
+        raw = b"".join(chunks).strip()
+        if not raw:
+            return None, False
+        parsed = json.loads(raw.decode("utf-8", errors="strict"))
+        if isinstance(parsed, dict):
+            return parsed, True
+        return {"corrupt": True, "type": type(parsed).__name__}, True
+    except Exception:
+        return {"corrupt": True}, True
+
+
+def _write_metadata_locked(fd: int, record: Dict[str, Any]) -> None:
+    """Writes sentinel byte 0 (b' ') + UTF-8 JSON metadata via `_write_all`, truncates, and fsyncs."""
+    body = json.dumps(record, ensure_ascii=False).encode("utf-8")
+    if _is_windows():
+        if os.fstat(fd).st_size == 0:
+            os.lseek(fd, 0, os.SEEK_SET)
+            _write_all(fd, b" " + body)
+            os.ftruncate(fd, 1 + len(body))
+        else:
+            os.lseek(fd, 1, os.SEEK_SET)
+            _write_all(fd, body)
+            os.ftruncate(fd, 1 + len(body))
+    else:
+        payload = b" " + body
+        os.lseek(fd, 0, os.SEEK_SET)
+        _write_all(fd, payload)
+        os.ftruncate(fd, len(payload))
+    os.fsync(fd)
 
 
 class CrashSafeLock:
-    """Atomic PID lockfile. Verifies process liveness before documented recovery."""
+    """
+    Kernel-enforced persistent lock file (NEVER unlinked).
+      - POSIX: fcntl.flock(fd, LOCK_EX | LOCK_NB) + centralized single os.register_at_fork hook.
+      - Windows: msvcrt.locking(fd, LK_NBLCK, 1) on byte 0; metadata at offset 1 is best-effort only.
+    """
 
-    def __init__(self, lock_path: Path, run_id: str, pid_checker: Callable[[int], bool] = _is_pid_alive):
-        self.lock_path = lock_path
+    def __init__(self, lock_path: Path, run_id: str):
+        self.lock_path = Path(lock_path)
         self.run_id = run_id
-        self.pid_checker = pid_checker
+        self._fd: Optional[int] = None
+        self._acquired: bool = False
+        self._owner_pid: Optional[int] = None
         self.recovered_event: Optional[Dict[str, Any]] = None
-        self._acquired = False
+        _ensure_fork_hook_registered()
+        _ACTIVE_LOCKS.add(self)
+
+    def is_acquired_by_current_process(self) -> bool:
+        return self._acquired and self._fd is not None and self._owner_pid == os.getpid()
+
+    def _try_kernel_lock(self, fd: int) -> bool:
+        if _is_windows():
+            os.lseek(fd, 0, os.SEEK_SET)
+            try:
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                return True
+            except OSError as exc:
+                if _is_windows_lock_contention(exc):
+                    return False
+                raise
+        else:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except (BlockingIOError, OSError) as exc:
+                if isinstance(exc, BlockingIOError) or exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES):
+                    return False
+                raise
+
+    def _kernel_unlock(self, fd: int) -> None:
+        if _is_windows():
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(fd, fcntl.LOCK_UN)
 
     def acquire(self) -> Optional[Dict[str, Any]]:
+        if self.is_acquired_by_current_process():
+            raise LockConflictError("CrashSafeLock already acquired by this instance.")
+
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps(
-            {
-                "pid": os.getpid(),
-                "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                "run_id": self.run_id,
-                "script_version": SCRIPT_VERSION,
-            },
-            ensure_ascii=False,
-        ).encode("utf-8")
+        flags = os.O_CREAT | os.O_RDWR
+        if hasattr(os, "O_CLOEXEC"):
+            flags |= os.O_CLOEXEC
+        if hasattr(os, "O_BINARY"):
+            flags |= os.O_BINARY
 
-        for _attempt in range(2):
+        fd = os.open(str(self.lock_path), flags, 0o600)
+        try:
+            os.set_inheritable(fd, False)
+            if not self._try_kernel_lock(fd):
+                holder, _non_empty = _read_metadata_best_effort(fd)
+                holder_desc = (
+                    f"pid={holder.get('pid')}, run_id={holder.get('run_id')}"
+                    if isinstance(holder, dict) and not holder.get("corrupt")
+                    else "metadata unavailable/in-flight"
+                )
+                raise LockConflictError(f"Active Etgar Scout kernel lock held ({holder_desc}).")
+
+            prior, was_non_empty = _read_metadata_best_effort(fd)
+            self.recovered_event = None
+            if was_non_empty:
+                if prior is None or prior.get("corrupt") or prior.get("state") == "ACTIVE":
+                    self.recovered_event = {
+                        "event": "STALE_LOCK_RECOVERED",
+                        "recovered_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                        "previous_lock": prior or {"corrupt": True},
+                    }
+
+            _write_metadata_locked(
+                fd,
+                {
+                    "state": "ACTIVE",
+                    "pid": os.getpid(),
+                    "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    "run_id": self.run_id,
+                    "script_version": SCRIPT_VERSION,
+                },
+            )
+            self._fd = fd
+            self._acquired = True
+            self._owner_pid = os.getpid()
+            return self.recovered_event
+        except Exception:
             try:
-                fd = os.open(str(self.lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-                try:
-                    os.write(fd, payload)
-                    os.fsync(fd)
-                finally:
-                    os.close(fd)
-                self._acquired = True
-                return self.recovered_event
-            except FileExistsError:
-                try:
-                    existing = json.loads(self.lock_path.read_text(encoding="utf-8"))
-                except Exception:
-                    existing = {"pid": None, "corrupt": True}
-                old_pid = existing.get("pid")
-                if isinstance(old_pid, int) and self.pid_checker(old_pid):
-                    raise LockConflictError(
-                        f"Active Etgar Scout lock held by live PID {old_pid} (run_id={existing.get('run_id')})."
-                    )
-                self.recovered_event = {
-                    "event": "STALE_LOCK_RECOVERED",
-                    "recovered_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                    "previous_lock": existing,
-                }
-                try:
-                    os.unlink(self.lock_path)
-                except FileNotFoundError:
-                    pass
-
-        raise LockConflictError("Failed to acquire lockfile after stale recovery attempt.")
+                os.close(fd)
+            except OSError:
+                pass
+            raise
 
     def release(self) -> None:
-        if self._acquired:
-            try:
-                os.unlink(self.lock_path)
-            except FileNotFoundError:
-                pass
+        """Releases kernel lock and closes FD WITHOUT unlinking the lock file."""
+        if not self._acquired or self._fd is None:
+            return
+        if self._owner_pid != os.getpid():
+            self._fd = None
             self._acquired = False
+            self._owner_pid = None
+            return
+
+        fd = self._fd
+        self._fd = None
+        self._acquired = False
+        self._owner_pid = None
+        try:
+            try:
+                _write_metadata_locked(
+                    fd,
+                    {
+                        "state": "RELEASED",
+                        "pid": os.getpid(),
+                        "released_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                        "run_id": self.run_id,
+                        "script_version": SCRIPT_VERSION,
+                    },
+                )
+            except OSError:
+                pass
+            try:
+                self._kernel_unlock(fd)
+            except OSError:
+                pass
+        finally:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def __enter__(self) -> "CrashSafeLock":
+        self.acquire()
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.release()
 
 
 def resolve_safe_output_path(output_dir: Path, filename: str) -> Path:
@@ -668,26 +1191,134 @@ def resolve_safe_output_path(output_dir: Path, filename: str) -> Path:
     return target
 
 
-def atomic_write_bytes(target: Path, data: bytes, overwrite: bool = False) -> Path:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if target.exists() and not overwrite:
-        raise FileExistsError(f"Refusing to silently overwrite existing output file: {target}")
-    tmp_name = f".{target.name}.tmp.{os.getpid()}.{int(time.time() * 1000)}"
-    tmp_path = target.parent / tmp_name
+def _fsync_dir_best_effort(directory: Path) -> None:
+    if _is_windows():
+        return
     try:
-        with open(tmp_path, "wb") as f:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp_path, target)
-    except Exception:
-        if tmp_path.exists():
+        dir_fd = os.open(str(directory), os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except OSError:
+        pass
+
+
+def atomic_write_bytes(
+    target: Path,
+    data: bytes,
+    overwrite: bool = False,
+    on_cleanup_warning: Optional[Callable[[str], None]] = None,
+) -> Path:
+    """
+    Atomically writes `data` to `target`.
+      - Temp file created exclusively with `O_CREAT | O_EXCL` and random 16-hex token,
+        written via `_write_all` and `os.fsync()`d before publish.
+      - `overwrite=True`: `os.replace(tmp_path, target)`.
+      - `overwrite=False`: FAIL-CLOSED atomic non-overwriting publish via `os.link(tmp_path, target)`.
+        * On Windows ONLY, falls back to `os.rename(tmp_path, target)` ONLY if `os.link` fails
+          with `winerror in (1, 50)`. Never falls back on `PermissionError`, `FileExistsError`, or generic `OSError`.
+        * On POSIX, unsupported hard-link errors raise `AtomicPublishUnsupportedError` (fail-closed).
+      - Separates durable publish success from non-fatal temp-cleanup warnings.
+    """
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    if not overwrite and target.exists():
+        raise FileExistsError(f"Refusing to silently overwrite existing output file: {target}")
+
+    tmp_path: Optional[Path] = None
+    fd: Optional[int] = None
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    if hasattr(os, "O_CLOEXEC"):
+        flags |= os.O_CLOEXEC
+
+    for _ in range(8):
+        cand = target.parent / f".{target.name}.tmp.{os.getpid()}.{secrets.token_hex(8)}"
+        try:
+            fd = os.open(str(cand), flags, 0o600)
+            tmp_path = cand
+            break
+        except FileExistsError:
+            continue
+    if fd is None or tmp_path is None:
+        raise OSError("Failed to allocate unique temporary file name.")
+
+    published = False
+    tmp_consumed = False
+    try:
+        try:
+            _write_all(fd, data)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+            fd = None
+
+        if overwrite:
+            os.replace(str(tmp_path), str(target))
+            published = True
+            tmp_consumed = True
+        else:
             try:
-                os.unlink(tmp_path)
+                os.link(str(tmp_path), str(target))
+                published = True
+            except FileExistsError:
+                raise
+            except OSError as exc:
+                winerr = getattr(exc, "winerror", None)
+                if _is_windows() and winerr in WINDOWS_HARDLINK_UNSUPPORTED_WINERRORS:
+                    os.rename(str(tmp_path), str(target))
+                    published = True
+                    tmp_consumed = True
+                elif not _is_windows() and exc.errno in POSIX_HARDLINK_UNSUPPORTED_ERRNOS:
+                    raise AtomicPublishUnsupportedError(
+                        exc.errno,
+                        f"Atomic non-overwriting publish unsupported on filesystem for {target} (fail-closed): {exc}",
+                    ) from exc
+                else:
+                    raise
+
+        _fsync_dir_best_effort(target.parent)
+    finally:
+        if tmp_path is not None and not tmp_consumed:
+            try:
+                os.unlink(str(tmp_path))
+            except FileNotFoundError:
+                pass
+            except OSError as cleanup_exc:
+                if published:
+                    msg = f"NON_FATAL_TEMP_CLEANUP_WARNING: published {target.name}, failed to unlink {tmp_path.name}: {cleanup_exc}"
+                    if on_cleanup_warning is not None:
+                        on_cleanup_warning(msg)
+                else:
+                    pass
+
+    return target
+
+
+def cleanup_orphan_temps(output_dir: Path, lock: CrashSafeLock) -> List[str]:
+    """
+    Cleans orphan `.tmp.<pid>.<16hex>` files inside `output_dir`.
+    Precondition: MUST be called ONLY while `lock` is actively held by this process,
+    under the documented invariant that all writers to `output_dir` coordinate via `lock`.
+    """
+    if not isinstance(lock, CrashSafeLock) or not lock.is_acquired_by_current_process():
+        raise LockRequiredError("cleanup_orphan_temps requires an active CrashSafeLock held by the current process.")
+
+    cleaned: List[str] = []
+    out_dir = Path(output_dir)
+    if not out_dir.exists():
+        return cleaned
+    for entry in sorted(out_dir.iterdir()):
+        if entry.is_file() and ORPHAN_TEMP_PATTERN.match(entry.name):
+            try:
+                os.unlink(str(entry))
+                cleaned.append(entry.name)
             except OSError:
                 pass
-        raise
-    return target
+    return cleaned
 
 
 # ==============================================================================
@@ -1208,6 +1839,23 @@ def collect_live_candidates(
             retraction_checker=(eff_ret_checker if src_meta.get("kind") == "europepmc_json" else None),
         )
         last_domain_hit[dom] = clock_fn()
+
+        # Hard post-fetch deadline cutoff: results arriving after total_run_timeout_sec are NEVER committed
+        if budget.remaining_sec() <= 0:
+            coverage_log.append({
+                "track": track,
+                "source_id": src_id,
+                "query": q,
+                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "returned": len(items),
+                "accepted": 0,
+                "dropped_by_budget": 0,
+                "dropped_by_timeout": len(items),
+                "error": err or "TOTAL_RUN_TIMEOUT_EXCEEDED_DURING_FETCH",
+                "known_limitations": src_meta.get("known_limitations", ""),
+            })
+            return []
+
         accepted, dropped = budget.commit_items(src_id, items)
         for it in accepted:
             it["query_used"] = q
@@ -1221,6 +1869,7 @@ def collect_live_candidates(
             "returned": len(items),
             "accepted": len(accepted),
             "dropped_by_budget": dropped,
+            "dropped_by_timeout": 0,
             "error": err,
             "known_limitations": src_meta.get("known_limitations", ""),
         })
@@ -1351,6 +2000,7 @@ def run_selection_pipeline(
     seed_str: str,
     lock_recovery_event: Optional[Dict[str, Any]] = None,
     budget_summary: Optional[Dict[str, Any]] = None,
+    orphan_temp_cleanup: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     validate_config(config)
     rng = random.Random(sha256_text_utf8(seed_str))
@@ -1504,12 +2154,18 @@ def run_selection_pipeline(
     )
     by_track_counts = {t: sum(1 for it in selected_items if it["track"] == t) for t in ["interest", "counter", "random", "discovery"]}
     by_source_counts: Dict[str, int] = {}
-    retraction_breakdown = {"RETRACTED": len(retracted_sources), "NOT_RETRACTED": 0, "UNKNOWN": 0}
+    presented_retraction_breakdown = {"RETRACTED": len(retracted_sources), "NOT_RETRACTED": 0, "UNKNOWN": 0}
     for it in selected_items:
         sid = it["provenance"]["source_id"] or "unknown"
         by_source_counts[sid] = by_source_counts.get(sid, 0) + 1
         rs = it.get("retraction_status", "UNKNOWN")
-        retraction_breakdown[rs] = retraction_breakdown.get(rs, 0) + 1
+        presented_retraction_breakdown[rs] = presented_retraction_breakdown.get(rs, 0) + 1
+
+    candidates_retraction_breakdown = {"RETRACTED": 0, "NOT_RETRACTED": 0, "UNKNOWN": 0}
+    for raw_list in candidates_by_track.values():
+        for c in raw_list:
+            crs = _normalize_retraction_status(c)
+            candidates_retraction_breakdown[crs] = candidates_retraction_breakdown.get(crs, 0) + 1
 
     return {
         "run_id": run_id,
@@ -1521,6 +2177,7 @@ def run_selection_pipeline(
         "random_seed": seed_str,
         "auto_learn_from_clicks": False,
         "lock_recovery_event": lock_recovery_event,
+        "orphan_temp_cleanup": list(orphan_temp_cleanup or []),
         "budget_summary": budget_summary,
         "epistemic_disclaimers": {
             "random_frame": tracks_cfg["random"].get(
@@ -1535,6 +2192,12 @@ def run_selection_pipeline(
                 "retraction_status is tri-state (RETRACTED / NOT_RETRACTED / UNKNOWN). "
                 "UNKNOWN means retraction status was not authoritatively verified and must NOT be read as NOT_RETRACTED."
             ),
+            "timeout_scope": (
+                "Cumulative Network I/O Deadline bounds TCP connect, TLS handshake, HTTP request/headers, "
+                "body reads (including slow-drip & EOF), and multi-hop redirects — distinct from per-read "
+                "socket inactivity timeout. Explicit exclusion: synchronous OS DNS resolution (`socket.getaddrinfo`) "
+                "cannot be interrupted mid-call in Python stdlib and is checked immediately upon return."
+            ),
             "integrity_vs_verification": (
                 "Integrity (SHA-256) ≠ Source Authenticity ≠ Scientific Verification. "
                 "V36.0 Scout does not adjudicate, accuse, or acquit."
@@ -1545,7 +2208,10 @@ def run_selection_pipeline(
             "total_selected": n_sel,
             "total_rejected": len(rejected_log),
             "retracted_sources_flagged": len(retracted_sources),
-            "retraction_status_breakdown": retraction_breakdown,
+            "retraction_status_breakdown_scope": "presented_items_plus_retracted_sources (total_selected + retracted_sources_flagged)",
+            "retraction_status_breakdown": dict(presented_retraction_breakdown),
+            "presented_retraction_status_breakdown": presented_retraction_breakdown,
+            "candidates_retraction_status_breakdown": candidates_retraction_breakdown,
             "selected_by_track": by_track_counts,
             "selected_by_source": by_source_counts,
             "sensational_headline_ratio": round(sensational_cnt / n_sel, 3) if n_sel else 0,
@@ -1872,6 +2538,7 @@ def run_scout(config_path: Path, demo_mode: bool = False, overwrite_existing: bo
     lock = CrashSafeLock(out_dir / "etgar_scout.lock", run_id=run_id)
     recovered_event = lock.acquire()
     try:
+        cleaned_orphans = cleanup_orphan_temps(out_dir, lock)
         budget_summary = None
         if demo_mode:
             cands_by_track, coverage_log = build_demo_corpus(fetched_at)
@@ -1887,6 +2554,7 @@ def run_scout(config_path: Path, demo_mode: bool = False, overwrite_existing: bo
             seed_str=seed_str,
             lock_recovery_event=recovered_event,
             budget_summary=budget_summary,
+            orphan_temp_cleanup=cleaned_orphans,
         )
         signed_doc = build_signed_briefing(payload)
         ok, code, msg = verify_briefing_object(signed_doc)
@@ -1917,7 +2585,7 @@ def run_scout(config_path: Path, demo_mode: bool = False, overwrite_existing: bo
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Etgar Scout V36.0.2 — Bounded Offline-First Academic Collector")
+    parser = argparse.ArgumentParser(description="Etgar Scout V36.0.3 — Bounded Offline-First Academic Collector")
     parser.add_argument("--config", default="etgar_config.json", help="Path to etgar_config.json")
     parser.add_argument("--demo-corpus", action="store_true", help="Run 100%% offline on built-in verification corpus")
     parser.add_argument("--overwrite-existing", action="store_true", help="Explicitly allow overwriting existing daily JSON")

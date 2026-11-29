@@ -1,6 +1,6 @@
 {
   "config_schema": "etgar_scout_config_v1",
-  "config_version": "36.0.2",
+  "config_version": "36.0.3",
   "auto_learn_from_clicks": false,
   "output_dir": "etgar_out",
   "overwrite_existing_daily": false,
@@ -22,7 +22,7 @@
     "max_total_candidates": 80,
     "check_europepmc_status": true,
     "max_retraction_lookups_per_run": 10,
-    "user_agent": "EtgarScout/36.0.2 (ScienceXRayLab; Offline-First Academic Collector)"
+    "user_agent": "EtgarScout/36.0.3 (ScienceXRayLab; Offline-First Academic Collector)"
   },
   "allowlisted_domains": [
     "api.openalex.org",
