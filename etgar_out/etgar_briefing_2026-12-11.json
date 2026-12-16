@@ -1,0 +1,741 @@
+{
+  "schema": "etgar_briefing_v1",
+  "schema_version": 1,
+  "integrity": {
+    "algorithm": "SHA-256",
+    "canonicalization": "RFC 8785 (JCS): UTF-8 (no BOM), UTF-16 key sort, ES6 numbers, NO Unicode NFC/NFD normalization",
+    "unicode_normalization": "NONE (preserved verbatim per RFC 8785)",
+    "scope": "payload",
+    "payload_sha256": "734757998d6e798da698ff2d86ce2308bbe785a841d8dd5a0546065967818505",
+    "payload_byte_length": 29990,
+    "note": "Integrity verifies that the payload bytes have not changed since generation. It does NOT prove source authenticity or scientific validity."
+  },
+  "payload": {
+    "run_id": "ETGAR-RUN-20261211-110913",
+    "generated_at": "2026-12-11T11:10:16.547538+00:00",
+    "script_version": "36.0.4",
+    "extractor_version": "etgar_text_extractor_v1.2",
+    "config_version": "36.0.4",
+    "config_sha256": "f9889dc21e9a8c9cb0f3f1b794a99dbe8049d47ea4d44b59f0d83fefb25bfa4b",
+    "random_seed": "2026-12-11|f9889dc21e9a8c9c",
+    "auto_learn_from_clicks": false,
+    "lock_recovery_event": null,
+    "orphan_temp_cleanup": [],
+    "budget_summary": {
+      "max_sources_per_run": 6,
+      "sources_used_count": 4,
+      "sources_used": [
+        "openalex",
+        "europepmc",
+        "hayadan_rss",
+        "sciencedaily_rss"
+      ],
+      "max_items_per_source": 12,
+      "items_by_source": {
+        "openalex": 12,
+        "europepmc": 12,
+        "hayadan_rss": 12,
+        "sciencedaily_rss": 12
+      },
+      "max_total_candidates": 80,
+      "total_candidates_collected": 48,
+      "requests_issued": 4,
+      "retraction_lookups_used": 10,
+      "budget_events": []
+    },
+    "epistemic_disclaimers": {
+      "random_frame": "מדגם אקראי מתוך מסגרת המקורות המורשים בקובץ התצורה בלבד — אינו מדגם מייצג של כלל המדע העולמי.",
+      "counter_track": "QUERY_BASED_COUNTER records that the scout searched in a counter/replication direction; semantic_status is NOT_ASSESSED and zero counter results never prove the primary claim.",
+      "retraction_status": "retraction_status is tri-state (RETRACTED / NOT_RETRACTED / UNKNOWN). UNKNOWN means retraction status was not authoritatively verified and must NOT be read as NOT_RETRACTED.",
+      "timeout_scope": "Cumulative Network I/O Deadline bounds TCP connect, TLS handshake, HTTP request/headers, body reads (including slow-drip & EOF), and multi-hop redirects — distinct from per-read socket inactivity timeout. Explicit exclusion: synchronous OS DNS resolution (`socket.getaddrinfo`) cannot be interrupted mid-call in Python stdlib and is checked immediately upon return.",
+      "integrity_vs_verification": "Integrity (SHA-256) ≠ Source Authenticity ≠ Scientific Verification. V36.0 Scout does not adjudicate, accuse, or acquit."
+    },
+    "selection_audit": {
+      "total_candidates_seen": 48,
+      "total_selected": 4,
+      "total_rejected": 44,
+      "retracted_sources_flagged": 0,
+      "retraction_status_breakdown_scope": "presented_items_plus_retracted_sources (total_selected + retracted_sources_flagged)",
+      "retraction_status_breakdown": {
+        "RETRACTED": 0,
+        "NOT_RETRACTED": 0,
+        "UNKNOWN": 4
+      },
+      "presented_retraction_status_breakdown": {
+        "RETRACTED": 0,
+        "NOT_RETRACTED": 0,
+        "UNKNOWN": 4
+      },
+      "candidates_retraction_status_breakdown": {
+        "RETRACTED": 0,
+        "NOT_RETRACTED": 18,
+        "UNKNOWN": 30
+      },
+      "selected_by_track": {
+        "interest": 2,
+        "counter": 0,
+        "random": 2,
+        "discovery": 0
+      },
+      "selected_by_source": {
+        "europepmc": 1,
+        "hayadan_rss": 1,
+        "sciencedaily_rss": 2
+      },
+      "sensational_headline_ratio": 0.0,
+      "primary_source_ratio": 0.25,
+      "clean_neutral_items_presented": 4
+    },
+    "query_coverage_log": [
+      {
+        "track": "interest",
+        "source_id": "openalex",
+        "query": "paleontology stratigraphy Middle Pleistocene hominin",
+        "timestamp": "2026-12-11T11:09:16.141820+00:00",
+        "returned": 12,
+        "accepted": 12,
+        "dropped_by_budget": 0,
+        "dropped_by_timeout": 0,
+        "error": null,
+        "known_limitations": "Metadata and inverted abstracts only; paywalled full text is not included; may include preprints unless filtered."
+      },
+      {
+        "track": "interest",
+        "source_id": "openalex",
+        "query": "evolutionary biology epigenetics loss of function",
+        "timestamp": "2026-12-11T11:09:16.141820+00:00",
+        "returned": 0,
+        "accepted": 0,
+        "error": "BUDGET_MAX_ITEMS_FOR_SOURCE_REACHED",
+        "known_limitations": "Metadata and inverted abstracts only; paywalled full text is not included; may include preprints unless filtered."
+      },
+      {
+        "track": "interest",
+        "source_id": "europepmc",
+        "query": "neural entrainment music cognition attention",
+        "timestamp": "2026-12-11T11:10:10.885669+00:00",
+        "returned": 12,
+        "accepted": 12,
+        "dropped_by_budget": 0,
+        "dropped_by_timeout": 0,
+        "error": null,
+        "known_limitations": "Biomedical and life-sciences bias; abstracts only unless OA full-text XML is fetched separately."
+      },
+      {
+        "track": "interest",
+        "source_id": "hayadan_rss",
+        "query": "",
+        "timestamp": "2026-12-11T11:10:12.534873+00:00",
+        "returned": 12,
+        "accepted": 12,
+        "dropped_by_budget": 0,
+        "dropped_by_timeout": 0,
+        "error": null,
+        "known_limitations": "Secondary science journalism in Hebrew; does not provide authoritative retraction status verification."
+      },
+      {
+        "track": "counter",
+        "source_id": "openalex",
+        "query": "transgenerational epigenetic inheritance replication null effect alternative explanation",
+        "timestamp": "2026-12-11T11:10:12.534873+00:00",
+        "returned": 0,
+        "accepted": 0,
+        "error": "BUDGET_MAX_ITEMS_FOR_SOURCE_REACHED",
+        "known_limitations": "Metadata and inverted abstracts only; paywalled full text is not included; may include preprints unless filtered."
+      },
+      {
+        "track": "counter",
+        "source_id": "openalex",
+        "query": "Middle Pleistocene hominin chronology re-evaluation effect size systematic review",
+        "timestamp": "2026-12-11T11:10:12.534873+00:00",
+        "returned": 0,
+        "accepted": 0,
+        "error": "BUDGET_MAX_ITEMS_FOR_SOURCE_REACHED",
+        "known_limitations": "Metadata and inverted abstracts only; paywalled full text is not included; may include preprints unless filtered."
+      },
+      {
+        "track": "random",
+        "source_id": "openalex",
+        "query": "",
+        "timestamp": "2026-12-11T11:10:12.534873+00:00",
+        "returned": 0,
+        "accepted": 0,
+        "error": "BUDGET_MAX_ITEMS_FOR_SOURCE_REACHED",
+        "known_limitations": "Metadata and inverted abstracts only; paywalled full text is not included; may include preprints unless filtered."
+      },
+      {
+        "track": "random",
+        "source_id": "europepmc",
+        "query": "",
+        "timestamp": "2026-12-11T11:10:12.534873+00:00",
+        "returned": 0,
+        "accepted": 0,
+        "error": "BUDGET_MAX_ITEMS_FOR_SOURCE_REACHED",
+        "known_limitations": "Biomedical and life-sciences bias; abstracts only unless OA full-text XML is fetched separately."
+      },
+      {
+        "track": "random",
+        "source_id": "sciencedaily_rss",
+        "query": "",
+        "timestamp": "2026-12-11T11:10:16.525260+00:00",
+        "returned": 12,
+        "accepted": 12,
+        "dropped_by_budget": 0,
+        "dropped_by_timeout": 0,
+        "error": null,
+        "known_limitations": "University press-release aggregator; prone to press-release simplification and lacks authoritative retraction status."
+      },
+      {
+        "track": "random",
+        "source_id": "hayadan_rss",
+        "query": "",
+        "timestamp": "2026-12-11T11:10:16.525260+00:00",
+        "returned": 0,
+        "accepted": 0,
+        "error": "BUDGET_MAX_ITEMS_FOR_SOURCE_REACHED",
+        "known_limitations": "Secondary science journalism in Hebrew; does not provide authoritative retraction status verification."
+      },
+      {
+        "track": "discovery",
+        "source_id": "openalex",
+        "query": "deep ocean hydrothermal vent biogeochemistry",
+        "timestamp": "2026-12-11T11:10:16.525260+00:00",
+        "returned": 0,
+        "accepted": 0,
+        "error": "BUDGET_MAX_ITEMS_FOR_SOURCE_REACHED",
+        "known_limitations": "Metadata and inverted abstracts only; paywalled full text is not included; may include preprints unless filtered."
+      },
+      {
+        "track": "discovery",
+        "source_id": "openalex",
+        "query": "plant stomatal conductance drought physiology",
+        "timestamp": "2026-12-11T11:10:16.525260+00:00",
+        "returned": 0,
+        "accepted": 0,
+        "error": "BUDGET_MAX_ITEMS_FOR_SOURCE_REACHED",
+        "known_limitations": "Metadata and inverted abstracts only; paywalled full text is not included; may include preprints unless filtered."
+      }
+    ],
+    "items": [
+      {
+        "item_id": "ETGAR-1AB4AF944D2F",
+        "content_sha256": "1ab4af944d2f8b434b201c9aa9f4a871a85cafc30417b54c9dde4a181036720b",
+        "source_status": "UNVERIFIED_RETRACTION_STATUS",
+        "retraction_status": "UNKNOWN",
+        "retraction_check_method": "europepmc_status_check_failed:DeadlineExceededError",
+        "retraction_notice": false,
+        "track": "interest",
+        "query_used": "neural entrainment music cognition attention",
+        "selection_reason": "נבחר במסלול עניין לפי פרופיל מוצהר (cognitive_neuroscience).",
+        "semantic_status": "NOT_ASSESSED",
+        "counter_mode": null,
+        "primary_topic": "cognitive_neuroscience",
+        "provenance": {
+          "original_url": "https://doi.org/10.21203/rs.3.rs-11314841/v1",
+          "final_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=neural+entrainment+music+cognition+attention&format=json&resultType=core&pageSize=12",
+          "duplicate_source_urls": [],
+          "fetched_at": "2026-12-11T11:09:13.601395+00:00",
+          "source_id": "europepmc",
+          "publisher": "Europe PMC REST API",
+          "source_type": "biomedical_life_sciences_abstract",
+          "publication_date": "2026-10-12",
+          "doi": "https://doi.org/10.21203/rs.3.rs-11314841/v1",
+          "pmid": "",
+          "raw_content_sha256": "1ab4af944d2f8b434b201c9aa9f4a871a85cafc30417b54c9dde4a181036720b",
+          "extractor_version": "etgar_text_extractor_v1.2",
+          "script_version": "36.0.4",
+          "config_sha256": "f9889dc21e9a8c9cb0f3f1b794a99dbe8049d47ea4d44b59f0d83fefb25bfa4b"
+        },
+        "title": "Rhythms of the Mind: The Physics of Sound, Neural Entrainment, and Sensorimotor Learning in Music—Implications for Cognitive Function, Psychological Well-Being, and Inner Peace",
+        "raw_text": "Rhythms of the Mind: The Physics of Sound, Neural Entrainment, and Sensorimotor Learning in Music—Implications for Cognitive Function, Psychological Well-Being, and Inner Peace\n\nAbstract Music brings together physical sound, auditory perception, cognitive processing, motor coordination, emotional regulation, and subjective experience. Learning and practising music require the continuous integration of acoustic information, attention, memory, temporal prediction, movement, and feedback. This conceptual integrative review examines how the physics of sound and the neuroscience of rhythmic processing can inform the study of musical learning, sensorimotor integration, psychological well-being, and inner peace. It discusses acoustic frequency, period, wavelength, superposition, rhythm, and timing accuracy alongside auditory–motor coupling, neural entrainment, executive functions, and emotional regulation. Published evidence suggests that musical training can benefit selected auditory and closely related processing skills, while findings concerning far transfer to general cognition and stress recovery are more variable. The article distinguishes active musical learning from passive listening and professionally guided music therapy, and it avoids treating mechanical resonance as equivalent to neural entrainment or assuming that particular frequencies automatically produce healing. A physics-informed conceptual framework is proposed in which measurable acoustic features and structured practice may influence task-specific perceptual and motor learning, while emotional and well-being outcomes are shaped by personal preference, social context, and individual differences. Because no original participant data were collected, the results represent a qualitative synthesis of published evidence rather than new experimental findings. The article concludes that music offers a valuable interdisciplinary context for investigating the connections between physical sound, learning, coordinated action, and subjective well-being, while emphasizing the need for transparent methods and empirical testing.",
+        "signals": {
+          "sensational_headline_Lexicon": false,
+          "is_primary_metadata_source": true,
+          "untrusted_injection_pattern_detected": false,
+          "background_statistical_verdict": "NONE (V36.0 Scout does not adjudicate)"
+        },
+        "verification_axes": {
+          "SOURCE_FAITHFULNESS": {
+            "status": "NOT_VERIFIED",
+            "detail": "נאסף על ידי הסייר בלבד — טרם הוצלב מול מקור ראשוני או גוף המאמר."
+          },
+          "PRIMARY_SOURCE_VERIFICATION": {
+            "status": "NOT_VERIFIED",
+            "detail": "הסייר אינו מריץ ביקורת מדעית או אימות מספרים ברקע (V36.0 — איסוף ומיון בלבד)."
+          },
+          "RAW_DATA_REPRODUCIBILITY": {
+            "status": "NOT_AVAILABLE",
+            "detail": "נתונים גולמיים וקוד שחזור אינם זמינים בסיור כותרות/תקצירים."
+          }
+        }
+      },
+      {
+        "item_id": "ETGAR-F22BD59F6F43",
+        "content_sha256": "f22bd59f6f4325e793da2a80d3fb2d20cf3527d7187c1372995380b1ad11d899",
+        "source_status": "UNVERIFIED_RETRACTION_STATUS",
+        "retraction_status": "UNKNOWN",
+        "retraction_check_method": "rss_feed_no_retraction_metadata",
+        "retraction_notice": false,
+        "track": "interest",
+        "query_used": "",
+        "selection_reason": "נבחר במסלול עניין לפי פרופיל מוצהר (hebrew_science_news).",
+        "semantic_status": "NOT_ASSESSED",
+        "counter_mode": null,
+        "primary_topic": "hebrew_science_news",
+        "provenance": {
+          "original_url": "https://www.hayadan.org.il/rosa-luxemburg-marxism-jewish-question",
+          "final_url": "https://www.hayadan.org.il/feed",
+          "duplicate_source_urls": [],
+          "fetched_at": "2026-12-11T11:09:13.601395+00:00",
+          "source_id": "hayadan_rss",
+          "publisher": "הידען (Hayadan RSS)",
+          "source_type": "science_news",
+          "publication_date": "Fri, 11 Dec 2026 10:00:00 +0000",
+          "doi": "",
+          "pmid": "",
+          "raw_content_sha256": "f22bd59f6f4325e793da2a80d3fb2d20cf3527d7187c1372995380b1ad11d899",
+          "extractor_version": "etgar_text_extractor_v1.2",
+          "script_version": "36.0.4",
+          "config_sha256": "f9889dc21e9a8c9cb0f3f1b794a99dbe8049d47ea4d44b59f0d83fefb25bfa4b"
+        },
+        "title": "רוזה לוקסמבורג: המהפכנית היהודייה שהתרחקה מעמה ונרצחה בברלין",
+        "raw_text": "רוזה לוקסמבורג: המהפכנית היהודייה שהתרחקה מעמה ונרצחה בברלין\n\nפרופ׳ אלכס גורדון על רוזה לוקסמבורג, מהתיאורטיקניות הבולטות של המרקסיזם. היא ביקרה את הטרור הבולשביקי, התרחקה מהעם היהודי ונרצחה בברלין ב־1919 בידי לאומנים גרמנים.",
+        "signals": {
+          "sensational_headline_Lexicon": false,
+          "is_primary_metadata_source": false,
+          "untrusted_injection_pattern_detected": false,
+          "background_statistical_verdict": "NONE (V36.0 Scout does not adjudicate)"
+        },
+        "verification_axes": {
+          "SOURCE_FAITHFULNESS": {
+            "status": "NOT_VERIFIED",
+            "detail": "נאסף על ידי הסייר בלבד — טרם הוצלב מול מקור ראשוני או גוף המאמר."
+          },
+          "PRIMARY_SOURCE_VERIFICATION": {
+            "status": "NOT_VERIFIED",
+            "detail": "הסייר אינו מריץ ביקורת מדעית או אימות מספרים ברקע (V36.0 — איסוף ומיון בלבד)."
+          },
+          "RAW_DATA_REPRODUCIBILITY": {
+            "status": "NOT_AVAILABLE",
+            "detail": "נתונים גולמיים וקוד שחזור אינם זמינים בסיור כותרות/תקצירים."
+          }
+        }
+      },
+      {
+        "item_id": "ETGAR-9FFA8CFDE5C5",
+        "content_sha256": "9ffa8cfde5c5c855469e82d42b8edfcc296ea9d198d55b9de8286cb0876c50db",
+        "source_status": "UNVERIFIED_RETRACTION_STATUS",
+        "retraction_status": "UNKNOWN",
+        "retraction_check_method": "rss_feed_no_retraction_metadata",
+        "retraction_notice": false,
+        "track": "random",
+        "query_used": "",
+        "selection_reason": "נבחר בדגימה אקראית אחידה (seeded) מתוך מסגרת המקורות המורשים בלבד.",
+        "semantic_status": "NOT_ASSESSED",
+        "counter_mode": null,
+        "primary_topic": "random_frame",
+        "provenance": {
+          "original_url": "https://www.sciencedaily.com/releases/2026/12/261208005142.htm",
+          "final_url": "https://www.sciencedaily.com/rss/top/science.xml",
+          "duplicate_source_urls": [],
+          "fetched_at": "2026-12-11T11:09:13.601395+00:00",
+          "source_id": "sciencedaily_rss",
+          "publisher": "ScienceDaily Top Science RSS",
+          "source_type": "press_release_aggregator",
+          "publication_date": "Tue, 08 Dec 2026 23:22:14 EST",
+          "doi": "",
+          "pmid": "",
+          "raw_content_sha256": "9ffa8cfde5c5c855469e82d42b8edfcc296ea9d198d55b9de8286cb0876c50db",
+          "extractor_version": "etgar_text_extractor_v1.2",
+          "script_version": "36.0.4",
+          "config_sha256": "f9889dc21e9a8c9cb0f3f1b794a99dbe8049d47ea4d44b59f0d83fefb25bfa4b"
+        },
+        "title": "Man starts seeing his cat’s eyes on human faces after brain surgery",
+        "raw_text": "Man starts seeing his cat’s eyes on human faces after brain surgery\n\nA rare neurological condition causes a man to see features of his cat on human faces, revealing a surprising way in which the brain blends memory with reality. Scientists are using AI to recreate his extraordinary visual experiences and better understand the brain’s mysterious face-processing mechanisms.",
+        "signals": {
+          "sensational_headline_Lexicon": false,
+          "is_primary_metadata_source": false,
+          "untrusted_injection_pattern_detected": false,
+          "background_statistical_verdict": "NONE (V36.0 Scout does not adjudicate)"
+        },
+        "verification_axes": {
+          "SOURCE_FAITHFULNESS": {
+            "status": "NOT_VERIFIED",
+            "detail": "נאסף על ידי הסייר בלבד — טרם הוצלב מול מקור ראשוני או גוף המאמר."
+          },
+          "PRIMARY_SOURCE_VERIFICATION": {
+            "status": "NOT_VERIFIED",
+            "detail": "הסייר אינו מריץ ביקורת מדעית או אימות מספרים ברקע (V36.0 — איסוף ומיון בלבד)."
+          },
+          "RAW_DATA_REPRODUCIBILITY": {
+            "status": "NOT_AVAILABLE",
+            "detail": "נתונים גולמיים וקוד שחזור אינם זמינים בסיור כותרות/תקצירים."
+          }
+        }
+      },
+      {
+        "item_id": "ETGAR-36E82AB544C2",
+        "content_sha256": "36e82ab544c28a3aabee6145b06f93172ee97a1bed13794dbed7bd30bbafbe32",
+        "source_status": "UNVERIFIED_RETRACTION_STATUS",
+        "retraction_status": "UNKNOWN",
+        "retraction_check_method": "rss_feed_no_retraction_metadata",
+        "retraction_notice": false,
+        "track": "random",
+        "query_used": "",
+        "selection_reason": "נבחר בדגימה אקראית אחידה (seeded) מתוך מסגרת המקורות המורשים בלבד.",
+        "semantic_status": "NOT_ASSESSED",
+        "counter_mode": null,
+        "primary_topic": "random_frame",
+        "provenance": {
+          "original_url": "https://www.sciencedaily.com/releases/2026/12/261207182504.htm",
+          "final_url": "https://www.sciencedaily.com/rss/top/science.xml",
+          "duplicate_source_urls": [],
+          "fetched_at": "2026-12-11T11:09:13.601395+00:00",
+          "source_id": "sciencedaily_rss",
+          "publisher": "ScienceDaily Top Science RSS",
+          "source_type": "press_release_aggregator",
+          "publication_date": "Mon, 07 Dec 2026 22:20:21 EST",
+          "doi": "",
+          "pmid": "",
+          "raw_content_sha256": "36e82ab544c28a3aabee6145b06f93172ee97a1bed13794dbed7bd30bbafbe32",
+          "extractor_version": "etgar_text_extractor_v1.2",
+          "script_version": "36.0.4",
+          "config_sha256": "f9889dc21e9a8c9cb0f3f1b794a99dbe8049d47ea4d44b59f0d83fefb25bfa4b"
+        },
+        "title": "Scientists discover how to destroy nearly indestructible “forever chemicals”",
+        "raw_text": "Scientists discover how to destroy nearly indestructible “forever chemicals”\n\nScientists have developed an innovative technology that uses hydrogen and palladium nanoparticles to break apart notoriously persistent forever chemicals. The system removed more than 90% of six tested PFAS compounds while chemically dismantling much of their extraordinarily durable structure.",
+        "signals": {
+          "sensational_headline_Lexicon": false,
+          "is_primary_metadata_source": false,
+          "untrusted_injection_pattern_detected": false,
+          "background_statistical_verdict": "NONE (V36.0 Scout does not adjudicate)"
+        },
+        "verification_axes": {
+          "SOURCE_FAITHFULNESS": {
+            "status": "NOT_VERIFIED",
+            "detail": "נאסף על ידי הסייר בלבד — טרם הוצלב מול מקור ראשוני או גוף המאמר."
+          },
+          "PRIMARY_SOURCE_VERIFICATION": {
+            "status": "NOT_VERIFIED",
+            "detail": "הסייר אינו מריץ ביקורת מדעית או אימות מספרים ברקע (V36.0 — איסוף ומיון בלבד)."
+          },
+          "RAW_DATA_REPRODUCIBILITY": {
+            "status": "NOT_AVAILABLE",
+            "detail": "נתונים גולמיים וקוד שחזור אינם זמינים בסיור כותרות/תקצירים."
+          }
+        }
+      }
+    ],
+    "retracted_sources": [],
+    "rejected_candidates": [
+      {
+        "track": "interest",
+        "title": "Concurrent hydrological closure and hominin presence in the Early Pleistocene Nihewan Basin (northern China): insights from stable isotopes",
+        "url": "https://doi.org/10.5194/cp-22-2245-2026",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "The chronology of the Pleistocene marine-to-continental transition in the Venosa Basin, southern Italy and its implications for Early Paleolithic hominin dispersal along the Adriatic margin",
+        "url": "https://doi.org/10.1017/qua.2026.10112",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Outstanding Universal Value, Community Meaning, and Heritage Governance at the Sangiran Early Man Site: A Critical Literature Review",
+        "url": "https://doi.org/10.55324/iss.v6i1.1222",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Chronology and paleoecology of a new Early Pleistocene karstic site complex in the eastern Iberian Peninsula: The case of Els Saldonets (Vilanova d'Alcolea, Castelló)",
+        "url": "https://doi.org/10.1016/j.palaeo.2026.114387",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Long-term Denisovan presence and cultural diversity in East Asia",
+        "url": "https://doi.org/10.21203/rs.3.rs-11587761/v1",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "A key MIS 3 Mammuthus–Coelodonta Fauna in Northeast China: Chronological framework and paleoecological implications of the Dabusu Fauna",
+        "url": "https://doi.org/10.1002/jqs.70145",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Revisiting the ontogenetic status of the Late Pleistocene human frontal bone from Klasies River Main Site",
+        "url": "https://doi.org/10.1002/ar.70402",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Middle–Late Pleistocene Denisovans and unresolved Homo in southern China",
+        "url": "https://doi.org/10.1038/s41586-026-11341-6",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Interband connectivity and climate shaped Neanderthal extinction and Homo sapiens ’ dispersal",
+        "url": "https://doi.org/10.1126/sciadv.aej5212",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Evidence for late Middle Pleistocene Homo erectus in mainland East Asia",
+        "url": "https://doi.org/10.1038/s41586-026-11271-3",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "ROCEEH Newsletter 5/2011",
+        "url": "https://doi.org/10.5281/zenodo.24157776",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "ROCEEH Newsletter 1/2009",
+        "url": "https://doi.org/10.5281/zenodo.24153911",
+        "source_id": "openalex",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Auditory neural entrainment: frequency-specific functional roles and emerging applications in neurological and psychiatric disorders",
+        "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=neural+entrainment+music+cognition+attention&format=json&resultType=core&pageSize=12",
+        "source_id": "europepmc",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Critical Review on the Development and Evolution of Beat Perception.",
+        "url": "https://doi.org/10.1111/nyas.70386",
+        "source_id": "europepmc",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Neurocognition of dance: Guidelines for using dance as model behavior and research subject in cognitive neuroscience.",
+        "url": "https://doi.org/10.1016/j.isci.2026.117810",
+        "source_id": "europepmc",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Argentine Tango as an Integrative Therapeutic Approach: Bridging Dance Therapy and Melotherapy.",
+        "url": "https://doi.org/10.3390/jfmk11040408",
+        "source_id": "europepmc",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Mechanisms of action and advances in application of music therapy in improving cognitive impairment based on the theory of neuroplasticity.",
+        "url": "https://doi.org/10.3389/fnins.2026.1828930",
+        "source_id": "europepmc",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Musical Episodic Modulation of Human Functioning: Anticipation Mechanisms, Personal Sense, and Emotional Recall.",
+        "url": "https://doi.org/10.1007/s12124-026-10033-0",
+        "source_id": "europepmc",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Temporal-oscillatory entrainment: a multi-timescale framework for rhythmic coordination from neural to social frequencies.",
+        "url": "https://doi.org/10.3389/fnhum.2026.1806950",
+        "source_id": "europepmc",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "From beat to syntax: evolutionary and developmental paths of a shared neural resource for hierarchical processing in music and language.",
+        "url": "https://doi.org/10.3389/fnins.2026.1967182",
+        "source_id": "europepmc",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Beyond unison: auditability and partner-differentiated cooperation in joint music-making, with body percussion as a test case.",
+        "url": "https://doi.org/10.3389/fcogn.2026.1969727",
+        "source_id": "europepmc",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Interpersonal heart rate synchrony and prosocial behaviors in musical contexts.",
+        "url": "https://doi.org/10.3389/fpsyg.2026.1836447",
+        "source_id": "europepmc",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "Music as a scientific metaphor for mind and brain.",
+        "url": "https://doi.org/10.1016/j.neubiorev.2026.106643",
+        "source_id": "europepmc",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "אבק המאדים עלול לסכן אסטרונאוטים: חלקיקים זעירים יכולים לחדור עמוק לריאות",
+        "url": "https://www.hayadan.org.il/mars-ultrafine-dust-astronauts-spacesuits-perseverance",
+        "source_id": "hayadan_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "אחרי שמודלי AI מצאו חולשות בהצפנה: מערך הסייבר קורא להאיץ את המעבר להצפנה פוסט־קוונטית",
+        "url": "https://www.hayadan.org.il/israel-cyber-directorate-post-quantum-encryption-ai-weaknesses",
+        "source_id": "hayadan_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "מענקי ERC Consolidator 2026: אחד-עשר חוקרים מחמישה מוסדות בישראל זכו במענקים",
+        "url": "https://www.hayadan.org.il/erc-consolidator-grants-israel-2026",
+        "source_id": "hayadan_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "חולדים מתופפים בראש על קירות המחילה ושולחים מסרים מכוונים לשכנים",
+        "url": "https://www.hayadan.org.il/blind-mole-rats-head-drumming-seismic-signals",
+        "source_id": "hayadan_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "חומר מלאכותי שקורא DNA: במכון ויצמן תכנתו חומר פעיל לנוע, לעצור ולפעום בקצב",
+        "url": "https://www.hayadan.org.il/dna-programmed-active-matter-weizmann",
+        "source_id": "hayadan_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "שתל שמפיק חשמל מגלוקוז בגוף שיפר את איזון הסוכר בחולדות סוכרתיות, גם אחרי סיום הטיפול",
+        "url": "https://www.hayadan.org.il/glucose-powered-implant-neuroaxis-diabetes",
+        "source_id": "hayadan_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "מראה בזמן: חוקרי הטכניון הדגימו לראשונה החזרה בזמן של אור",
+        "url": "https://www.hayadan.org.il/technion-time-reflection-light-optical-frequencies",
+        "source_id": "hayadan_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "שומן או שריר? צילום מרחפן לא מספיק כדי לדעת אם חיית בר בריאה",
+        "url": "https://www.hayadan.org.il/drones-wildlife-health-body-condition",
+        "source_id": "hayadan_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "טכנולוגיה מתעשיית השבבים הפיקה חמצן מאדמת ירח מדומה",
+        "url": "https://www.hayadan.org.il/lunar-regolith-oxygen-fluorine-plasma-chip-technology",
+        "source_id": "hayadan_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "מקשיבים לקשב: איך מודדים ריכוז בכיתה?",
+        "url": "https://www.hayadan.org.il/attention-in-real-classrooms",
+        "source_id": "hayadan_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "interest",
+        "title": "ברקים בעולם מתחמם: מודל צופה עלייה של 76% עד 140% במספר מכות הברק עד סוף המאה",
+        "url": "https://www.hayadan.org.il/lightning-increase-warming-climate-model",
+        "source_id": "hayadan_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "random",
+        "title": "NASA’s Jupiter-bound Europa Clipper spacecraft reveals a hidden side of Earth",
+        "url": "https://www.sciencedaily.com/releases/2026/12/261209235641.htm",
+        "source_id": "sciencedaily_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "random",
+        "title": "Our obsession with perfect sleep may be what’s keeping us awake",
+        "url": "https://www.sciencedaily.com/releases/2026/12/261209235634.htm",
+        "source_id": "sciencedaily_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "random",
+        "title": "Astronomers discover the first known “disappearing planet”",
+        "url": "https://www.sciencedaily.com/releases/2026/12/261209060225.htm",
+        "source_id": "sciencedaily_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "random",
+        "title": "AI uncovers hidden Ozempic side effects in 400,000 Reddit posts",
+        "url": "https://www.sciencedaily.com/releases/2026/12/261209015451.htm",
+        "source_id": "sciencedaily_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "random",
+        "title": "A popular superfood could help fight vitamin B12 deficiency",
+        "url": "https://www.sciencedaily.com/releases/2026/12/261209014632.htm",
+        "source_id": "sciencedaily_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "random",
+        "title": "Robot submarine makes a record-breaking volcanic discovery in Earth’s deepest ocean trench",
+        "url": "https://www.sciencedaily.com/releases/2026/12/261208005148.htm",
+        "source_id": "sciencedaily_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "random",
+        "title": "One earthquake can trigger another thousands of miles away. Now we may know why",
+        "url": "https://www.sciencedaily.com/releases/2026/12/261208005146.htm",
+        "source_id": "sciencedaily_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "random",
+        "title": "The universe’s ghostliest particles expose a hidden limit of quantum physics",
+        "url": "https://www.sciencedaily.com/releases/2026/12/261207182505.htm",
+        "source_id": "sciencedaily_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "random",
+        "title": "Meat-eating dinosaurs may have eaten very differently than we thought",
+        "url": "https://www.sciencedaily.com/releases/2026/12/261207182501.htm",
+        "source_id": "sciencedaily_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      },
+      {
+        "track": "random",
+        "title": "Saturn’s icy moon may be making alien life easier to find",
+        "url": "https://www.sciencedaily.com/releases/2026/12/261207182459.htm",
+        "source_id": "sciencedaily_rss",
+        "reason": "TRACK_QUOTA_REACHED (2)"
+      }
+    ]
+  }
+}
